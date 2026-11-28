@@ -6,3 +6,4 @@ csv/
 telco.db
 my_data.db
 my_data.db.building
+tests/

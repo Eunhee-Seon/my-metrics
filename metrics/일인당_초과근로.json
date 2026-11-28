@@ -1,20 +1,20 @@
 {
   "id": "overtime_hours_per_employee",
   "name": "1인당 초과근로",
-  "purpose": "월간 보고서에서, 그 달 말일 재직자 한 명이 그 달 평균 몇 시간 초과근로를 했는지 보고한다",
+  "purpose": "해당 월 말일 재직자 1인당 평균 초과근로 시간",
   "kind": "base",
   "unit": "시간",
   "scale": 1,
   "decimals": 2,
   "elements": {
-    "numerator": "그 달 말일 재직자의, 그 달 근무일 초과근로 시간(attendance.overtime_hours) 합계",
-    "denominator": "그 달 말일의 재직자 수 — 입사일이 말일 이전이고 퇴사일이 비었거나 말일보다 뒤인 직원 (월 인원 headcount_month_end 와 같은 사람)",
-    "period": "월 단위. 기준은 초과근로를 한 날(attendance.work_date)이 그 달에 있는 것",
+    "numerator": "해당 월 말일 재직자의 해당 월 초과근로 시간 합계(attendance.overtime_hours)",
+    "denominator": "해당 월 말일 재직자 수 (월말 재직자 수 headcount_month_end 와 같은 대상). 근태 기록 유무와 무관",
+    "period": "월 단위. 근무일(attendance.work_date)이 해당 월에 속하는 기록",
     "filter": "없음",
     "exclusion": "없음 (팀장 · 본부장, 계약직도 센다)",
     "min_sample": {
       "value": 50,
-      "reason": "부서별로 나눌 때 몇 명 차이로 값이 흔들리지 않게"
+      "reason": "분모가 50명보다 작으면 몇 명의 차이로 값이 크게 흔들리므로 표시하지 않는다"
     }
   },
   "sql": "SELECT (SELECT SUM(a.overtime_hours) FROM attendance a JOIN employees e ON e.emp_id = a.emp_id WHERE a.work_date BETWEEN DATE '{month_start}' AND DATE '{month_end}' AND e.hire_date <= DATE '{month_end}' AND (e.leave_date IS NULL OR e.leave_date > DATE '{month_end}')) AS numerator, (SELECT COUNT(*) FROM employees WHERE hire_date <= DATE '{month_end}' AND (leave_date IS NULL OR leave_date > DATE '{month_end}')) AS denominator",
@@ -28,26 +28,58 @@
   ],
   "rejected": [
     {
-      "name": "분모를 그 달 근태에 나온 사번 수로 (데이터 사전의 정의)",
+      "name": "분모를 해당 월 근태에 나온 사번 수로 (데이터 사전의 정의)",
       "sql": "SELECT SUM(overtime_hours) AS numerator, COUNT(DISTINCT emp_id) AS denominator FROM attendance WHERE work_date BETWEEN DATE '{month_start}' AND DATE '{month_end}'",
-      "reason": "말일 전에 퇴사한 직원까지 분모에 들어가, 월말 재직자로 센 월 인원과 사람 범위가 달라진다"
+      "reason": "월중 퇴사자가 분모에 포함되어 월말 재직자 수와 대상 범위가 다르다",
+      "use": "해당 월 근태 기록 인원 기준 평균 (데이터 사전 정의)"
     },
     {
-      "name": "분자를 그 달 근태 전원의 초과근로로",
+      "name": "분자를 해당 월 근태 전원의 초과근로로",
       "sql": "SELECT (SELECT SUM(overtime_hours) FROM attendance WHERE work_date BETWEEN DATE '{month_start}' AND DATE '{month_end}') AS numerator, (SELECT COUNT(*) FROM employees WHERE hire_date <= DATE '{month_end}' AND (leave_date IS NULL OR leave_date > DATE '{month_end}')) AS denominator",
-      "reason": "말일 전에 퇴사한 직원의 초과근로가 분자에만 들어가, 분자와 분모가 다른 사람을 센다"
+      "reason": "월중 퇴사자의 초과근로가 분자에만 포함되어 분자와 분모의 집계 대상이 다르다",
+      "use": "해당 월 전체 초과근로 총량 반영"
     },
     {
       "name": "분모를 근무일 환산 인원으로 (근무 행 수 ÷ 영업일 수)",
       "sql": "SELECT SUM(overtime_hours) AS numerator, COUNT(*) FILTER (WHERE work_type = '근무') * 1.0 / COUNT(DISTINCT work_date) AS denominator FROM attendance WHERE work_date BETWEEN DATE '{month_start}' AND DATE '{month_end}'",
-      "reason": "연차 · 병가가 많은 달에 값이 올라가, 사람 한 명당이 아니라 일한 날 기준의 값이 된다"
+      "reason": "연차 · 병가가 많은 달에 값이 커져 1인당이 아닌 근무일당 값이 된다",
+      "use": "실근무일 기준 초과근로 강도 파악"
     },
     {
       "name": "기간을 최근 3개월 월평균으로",
       "sql": "SELECT SUM(ot) AS numerator, SUM(n) AS denominator FROM (SELECT strftime(work_date, '%Y-%m') AS m, SUM(overtime_hours) AS ot, COUNT(DISTINCT emp_id) AS n FROM attendance WHERE work_date BETWEEN DATE '{month_start}' - INTERVAL 2 MONTH AND DATE '{month_end}' GROUP BY 1)",
-      "reason": "그 달에 초과근로가 늘거나 줄어든 것이 3개월 평균에 묻힌다"
+      "reason": "해당 월의 증감이 3개월 평균에 흡수된다",
+      "use": "단기 추세 파악"
     }
   ],
-  "unanswerable": "초과근로에 대한 수당 금액은 알 수 없다 (시간외수당은 다음 달 급여에 지급된다). 사람마다의 초과근로 분포도 알 수 없다 (평균만 보여 준다)",
-  "decision": null
+  "unanswerable": "초과근로에 대한 수당 금액 (다음 달 급여에 지급). 연장 · 야간 · 휴일근로 유형별 시간. 직원별 초과근로 분포 (평균만 제공)",
+  "decision": null,
+  "use": "월말 재직 인원 기준 1인당 초과근로 수준 파악",
+  "handling": [
+    {
+      "case": "분모 기준",
+      "rule": "월말 재직자 전원. 근태 기록 대상자 수가 아니다",
+      "basis": "SQL 확인"
+    },
+    {
+      "case": "초과근로 0시간 직원",
+      "rule": "분모에 포함 (분자 0)",
+      "basis": "SQL 확인"
+    },
+    {
+      "case": "근태 기록 누락",
+      "rule": "분모에 포함되고 분자는 0으로 반영되어, 실제 0시간과 구분할 수 없다. 2025년 월말 재직자 중 해당 월 근태 0행: 1월 1명, 11월 2명 (말일 무렵 입사)",
+      "basis": "구분 불가 · 데이터 확인"
+    },
+    {
+      "case": "월중 퇴사자",
+      "rule": "분자 · 분모 모두 제외",
+      "basis": "SQL 확인"
+    },
+    {
+      "case": "연장 · 야간 · 휴일근로",
+      "rule": "현재 데이터로 구분 불가 (overtime_hours 단일 컬럼). 유형별 중복 합산 여부도 확인할 수 없다. 공휴일(2024-10-01 · 2025-01-27 · 2025-05-01) 근태 행의 초과근로도 포함된다",
+      "basis": "구분 불가 · 데이터 확인"
+    }
+  ]
 }

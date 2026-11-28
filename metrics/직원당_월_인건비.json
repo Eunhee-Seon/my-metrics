@@ -1,20 +1,20 @@
 {
   "id": "labor_cost_per_employee",
-  "name": "직원 한 명당 월 인건비",
-  "purpose": "월간 보고서에서, 그 달 급여를 받은 직원 한 명에게 회사가 평균 얼마를 썼는지 보고한다",
+  "name": "월 1인당 평균 급여",
+  "purpose": "해당 월 급여 지급 대상자 1인당 평균 지급액",
   "kind": "base",
   "unit": "원",
   "scale": 1,
   "decimals": 0,
   "elements": {
-    "numerator": "그 달 지급된 급여 금액 합계 (기본급여 · 수당급여 · 기타급여 전부, payroll.amount의 합)",
-    "denominator": "그 달 급여에 나온 직원 수 (payroll의 사번 수, count(distinct emp_id))",
-    "period": "월 단위. 기준은 지급월(payroll.pay_month)",
-    "filter": "없음",
-    "exclusion": "없음",
+    "numerator": "해당 월 급여 지급 총액 — 기본급여 · 수당급여 · 기타급여 지급액 합계(payroll.amount). 상여 · 성과급 · 식대는 기타급여에 포함되어 있다",
+    "denominator": "해당 월 급여 지급 대상자 수 — payroll 에 해당 월 기록이 있는 고유 사번 수(COUNT DISTINCT emp_id). 지급액이 0원인 항목이 있어도 기록이 있으면 포함",
+    "period": "월 단위. 급여 지급월(payroll.pay_month) 기준",
+    "filter": "없음 — 해당 월 payroll 의 모든 행",
+    "exclusion": "없음 (월중 입사자 · 퇴사자, 0원 항목 포함). 세부 처리는 «포함 · 제외 세부 기준» 참고",
     "min_sample": {
       "value": 50,
-      "reason": "부서별로 나눌 때 몇 명 차이로 금액이 흔들리지 않게"
+      "reason": "분모가 50명보다 작으면 몇 명의 차이로 금액이 크게 흔들리므로 표시하지 않는다"
     }
   },
   "sql": "SELECT SUM(amount) AS numerator, COUNT(DISTINCT emp_id) AS denominator FROM payroll WHERE pay_month = '{month}'",
@@ -27,19 +27,94 @@
     {
       "name": "분모를 월말 재직자로",
       "sql": "SELECT (SELECT SUM(amount) FROM payroll WHERE pay_month = '{month}') AS numerator, (SELECT COUNT(*) FROM employees WHERE hire_date <= DATE '{month_end}' AND (leave_date IS NULL OR leave_date > DATE '{month_end}')) AS denominator",
-      "reason": "그 달 중간에 퇴사한 직원의 급여는 분자에 들어가는데 분모에서는 빠져, 분자와 분모가 서로 다른 사람을 센다"
+      "reason": "월중 퇴사자의 급여는 분자에 포함되나 분모에서 제외되어, 분자와 분모의 집계 대상이 다르다",
+      "use": "월말 재직자 기준 — 월말 조직 규모 대비 급여 비용 파악"
     },
     {
       "name": "기간을 최근 12개월 월평균으로",
       "sql": "SELECT SUM(amount) AS numerator, COUNT(DISTINCT pay_month || emp_id) AS denominator FROM payroll WHERE pay_month BETWEEN strftime(DATE '{month_start}' - INTERVAL 11 MONTH, '%Y-%m') AND '{month}'",
-      "reason": "상여 · 정기 인상처럼 그 달에 생긴 변화가 12개월 평균에 묻혀, 월간 보고서에서 그 달의 움직임이 보이지 않는다"
+      "reason": "상여 등 해당 월의 변동이 12개월 평균에 흡수된다. 2025-06 이전 기준월은 데이터 시작(2024-07) 이후의 월만으로 계산되어 12개월이 채워지지 않는다",
+      "use": "최근 12개월 평균 — 중장기 급여 변동 추세 파악. 12개월 지급 총액 ÷ 12개월 지급 대상 연인원(월별 지급 대상자 수의 합)으로 계산하는 가중평균이며, 월별 1인당 평균의 단순 평균이 아니다"
     },
     {
       "name": "분자를 기본급여만으로",
       "sql": "SELECT SUM(amount) FILTER (WHERE pay_item = '기본급여') AS numerator, COUNT(DISTINCT emp_id) AS denominator FROM payroll WHERE pay_month = '{month}'",
-      "reason": "수당 · 식대 · 상여처럼 회사가 실제로 쓴 돈이 빠져, 인건비가 실제보다 낮게 나온다"
+      "reason": "수당급여 · 기타급여(상여 · 성과급 · 식대)가 제외되어 해당 월 지급 총액을 나타내지 않는다",
+      "use": "기본급만 반영 — 기본급 수준 파악"
     }
   ],
-  "unanswerable": "초과근로가 생긴 달 기준의 인건비는 알 수 없다 (시간외수당은 다음 달에 지급된다). 상여와 식대 각각의 금액도 알 수 없다 (둘 다 기타급여에 들어 있다)",
-  "decision": null
+  "unanswerable": "상여 · 성과급 · 식대 각각의 금액과 상여 제외 급여 (모두 기타급여에 포함). 초과근로가 발생한 월 기준의 급여 (시간외수당은 다음 달 지급). 회사 부담 사회보험료 · 퇴직급여 비용 · 복리후생비를 포함한 인건비 (payroll 에 없음)",
+  "decision": null,
+  "use": "해당 월 1인당 평균 급여 파악 (급여 지급 대상자 기준)",
+  "handling": [
+    {
+      "case": "월중 입사자",
+      "rule": "포함. 입사 월부터 payroll 기록이 있어 분자 · 분모에 모두 들어간다. 기본급여 · 식대는 재직 일수로 일할 계산된다(데이터 사전). 2025-12 입사자 6명 포함",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "월중 퇴사자",
+      "rule": "포함. 퇴사 월까지 기록이 있다. 2025-12 퇴사자 5명 포함. 퇴사 다음 달 지급 기록은 없다(0건)",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "무급휴직자",
+      "rule": "현재 데이터로 구분 불가 (휴직 상태 컬럼 없음). payroll 기록이 있으면 포함된다",
+      "basis": "구분 불가"
+    },
+    {
+      "case": "지급액 0원",
+      "rule": "포함. 0원 항목(수당급여 141행)도 기록이므로 분모에 들어간다. 월 합계 0원인 직원은 현재 없다",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "급여 소급 지급",
+      "rule": "현재 데이터로 구분 불가 (귀속월 · 지급 사유 컬럼 없음). 지급월 기준으로 합산된다",
+      "basis": "구분 불가"
+    },
+    {
+      "case": "급여 정정 · 음수 금액",
+      "rule": "현재 음수 0건. 음수 행이 있으면 별도 처리 없이 합계에서 차감된다",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "정기상여 · 성과급",
+      "rule": "포함. 기타급여에 합산되어 있어 금액을 따로 구분할 수 없다 (현재 데이터로 구분 불가)",
+      "basis": "구분 불가"
+    },
+    {
+      "case": "동일 직원의 복수 급여 항목",
+      "rule": "분자는 모든 항목을 합산하고, 분모는 사번 기준 1명으로 센다(COUNT DISTINCT). 현재 직원 · 월당 3항목",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "잘못 입력된 중복 데이터",
+      "rule": "현재 (지급월 · 사번 · 항목) 중복 0건. 중복이 있으면 분자에 두 번 합산되고 분모는 1명이라 값이 커진다. 검증 C에서 매번 점검",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "사번 누락",
+      "rule": "현재 0건. 사번이 비어 있으면 금액은 분자에 합산되나 분모에서는 빠진다(COUNT DISTINCT 는 NULL 제외)",
+      "basis": "SQL · 데이터 확인"
+    }
+  ],
+  "breakdown": {
+    "title": "급여 구성",
+    "sql": "SELECT pay_item AS item, SUM(amount) AS amount FROM payroll WHERE pay_month = '{month}' GROUP BY pay_item",
+    "order": [
+      "기본급여",
+      "수당급여",
+      "기타급여"
+    ],
+    "notes": {
+      "수당급여": "전월 초과근로분 시간외수당 · 직책수당",
+      "기타급여": "식대 · 명절 상여 · 성과급 포함 (데이터에서 구분 불가)"
+    },
+    "unavailable": [
+      {
+        "name": "월 1인당 상여 제외 급여",
+        "reason": "현재 데이터로 구분 불가 — 상여 · 성과급이 기타급여에 식대와 합산되어 있다. 데이터 사전의 규칙(식대 월 20만 원)으로 빼는 추정은 일할 계산 · 성과급 때문에 정확하지 않아 적용하지 않는다"
+      }
+    ]
+  }
 }

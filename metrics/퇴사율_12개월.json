@@ -1,23 +1,23 @@
 {
   "id": "turnover_rate_12m",
   "name": "퇴사율 (최근 12개월)",
-  "purpose": "월간 보고서에서, 기준월까지 최근 12개월 동안 재직 인원 대비 몇 %가 퇴사했는지 보고한다",
+  "purpose": "기준월 포함 최근 12개월 퇴사자 수 ÷ 같은 기간 평균 재직 인원",
   "kind": "base",
   "unit": "%",
+  "decimals": 2,
   "elements": {
-    "numerator": "기준월을 포함한 최근 12개월 동안 퇴사일(employees.leave_date)이 있는 직원 수 (퇴사 사유 · 고용 형태 구분 없이 전원)",
-    "denominator": "그 12개월 각 달 말일의 재직자 수(월 인원 headcount_month_end 와 같은 기준) 12개의 평균",
-    "period": "기준월을 포함한 최근 12개월. 이 창이 데이터 시작(2024-07-01) 전으로 넘어가는 달(2025-01 ~ 2025-05)은 값을 내지 않는다 — 2024-07 전 퇴사자가 데이터에 없어 분자 · 분모가 모두 빠지기 때문",
+    "numerator": "기준월 포함 최근 12개월 동안 퇴사일(employees.leave_date)이 있는 직원 수 (퇴사 사유 · 고용 형태 구분 없이 전원)",
+    "denominator": "같은 12개월 각 월 말일 재직자 수(월말 재직자 수와 같은 기준) 12개의 단순 평균",
+    "period": "기준월 포함 최근 12개월(역월). 12개월이 데이터 시작(2024-07-01) 이전으로 넘어가는 기준월(2025-01 ~ 2025-05)은 값을 내지 않는다",
     "filter": "없음",
-    "exclusion": "없음 (계약만료 퇴사, 계약직도 센다)",
+    "exclusion": "없음 (자발적 · 비자발적 퇴사, 계약만료, 계약직 포함)",
     "min_sample": {
       "value": 50,
-      "reason": "부서별로 나눌 때 몇 명 차이로 비율이 흔들리지 않게"
+      "reason": "분모가 50명보다 작으면 몇 명의 차이로 비율이 크게 흔들리므로 표시하지 않는다"
     }
   },
   "sql": "SELECT CASE WHEN DATE '{month_start}' - INTERVAL 11 MONTH >= DATE '2024-07-01' THEN (SELECT COUNT(*) FROM employees WHERE leave_date BETWEEN DATE '{month_start}' - INTERVAL 11 MONTH AND DATE '{month_end}') END AS numerator, CASE WHEN DATE '{month_start}' - INTERVAL 11 MONTH >= DATE '2024-07-01' THEN (SELECT AVG(n) FROM (SELECT (SELECT COUNT(*) FROM employees e WHERE e.hire_date <= m.d AND (e.leave_date IS NULL OR e.leave_date > m.d)) AS n FROM (SELECT last_day(DATE '{month_start}' - to_months(k)) AS d FROM range(0, 12) t(k)) m)) END AS denominator",
   "sources": [
-    "employees.emp_id",
     "employees.hire_date",
     "employees.leave_date"
   ],
@@ -25,24 +25,56 @@
     {
       "name": "기간을 당월로",
       "sql": "SELECT (SELECT COUNT(*) FROM employees WHERE leave_date BETWEEN DATE '{month_start}' AND DATE '{month_end}') AS numerator, (SELECT COUNT(*) FROM employees WHERE hire_date <= DATE '{month_start}' AND (leave_date IS NULL OR leave_date > DATE '{month_start}')) AS denominator",
-      "reason": "한 달 퇴사자가 몇 명뿐이라, 몇 명의 차이로 달마다 비율이 크게 흔들린다"
+      "reason": "월 퇴사자가 소수라 월별 변동이 크다",
+      "use": "월별 퇴사 발생 파악"
     },
     {
       "name": "당월 퇴사율을 12배 해 연환산으로",
       "sql": "SELECT (SELECT COUNT(*) FROM employees WHERE leave_date BETWEEN DATE '{month_start}' AND DATE '{month_end}') * 12 AS numerator, (SELECT COUNT(*) FROM employees WHERE hire_date <= DATE '{month_start}' AND (leave_date IS NULL OR leave_date > DATE '{month_start}')) AS denominator",
-      "reason": "한 달의 우연한 증감이 열두 배로 커져, 한 해 동안 실제로 나간 비율과 달라진다"
+      "reason": "한 달의 변동이 12배로 확대되어 실제 연간 퇴사 비율과 달라진다",
+      "use": "당월 수준의 연간 환산 비교"
     },
     {
       "name": "분모를 기초(12개월 창 첫날) 재직자로",
       "sql": "SELECT CASE WHEN DATE '{month_start}' - INTERVAL 11 MONTH >= DATE '2024-07-01' THEN (SELECT COUNT(*) FROM employees WHERE leave_date BETWEEN DATE '{month_start}' - INTERVAL 11 MONTH AND DATE '{month_end}') END AS numerator, CASE WHEN DATE '{month_start}' - INTERVAL 11 MONTH >= DATE '2024-07-01' THEN (SELECT COUNT(*) FROM employees WHERE hire_date <= DATE '{month_start}' - INTERVAL 11 MONTH AND (leave_date IS NULL OR leave_date > DATE '{month_start}' - INTERVAL 11 MONTH)) END AS denominator",
-      "reason": "기간 중에 입사했다가 퇴사한 직원이 분자에만 들어가, 분자와 분모가 다른 사람을 센다"
+      "reason": "기간 중 입사 후 퇴사한 직원이 분자에만 포함되어 분자와 분모의 집계 대상이 다르다",
+      "use": "기초 인원 대비 연간 퇴사 파악"
     },
     {
       "name": "분모를 기말(기준월 말일) 재직자로",
       "sql": "SELECT CASE WHEN DATE '{month_start}' - INTERVAL 11 MONTH >= DATE '2024-07-01' THEN (SELECT COUNT(*) FROM employees WHERE leave_date BETWEEN DATE '{month_start}' - INTERVAL 11 MONTH AND DATE '{month_end}') END AS numerator, CASE WHEN DATE '{month_start}' - INTERVAL 11 MONTH >= DATE '2024-07-01' THEN (SELECT COUNT(*) FROM employees WHERE hire_date <= DATE '{month_end}' AND (leave_date IS NULL OR leave_date > DATE '{month_end}')) END AS denominator",
-      "reason": "기간 끝 한 시점의 인원이라, 12개월 동안 인원이 늘거나 준 것이 분모에 반영되지 않는다"
+      "reason": "한 시점의 인원이라 12개월간 인원 변동이 반영되지 않는다",
+      "use": "기말 인원 대비 연간 퇴사 비교"
     }
   ],
-  "unanswerable": "자발적 퇴사만의 비율은 알 수 없다 (계약만료까지 전원을 센다). 2024년 한 해의 퇴사율과 비교할 수 없다 (2024년은 7~12월만 있다). 지난 기간의 부서별 퇴사율도 알 수 없다 (부서는 지금 소속만 있다)",
-  "decision": null
+  "unanswerable": "자발적 퇴사만의 비율 (계약만료 포함 전원 집계). 2024년 연간 퇴사율 (2024년은 7~12월만 있음). 과거 기간의 부서별 퇴사율 (부서는 현재 소속만 있음)",
+  "decision": null,
+  "use": "연간 퇴사 수준 파악",
+  "handling": [
+    {
+      "case": "집계 기간",
+      "rule": "기준월 포함 12개 역월, 첫 달 1일 ~ 기준월 말일의 퇴사일",
+      "basis": "SQL 확인"
+    },
+    {
+      "case": "퇴사 사유",
+      "rule": "자발적 · 비자발적 · 계약만료 모두 포함. leave_reason 으로 구분할 수 있으나 이 지표는 구분하지 않는다 (2025년 계약만료 5명)",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "평균 재직 인원",
+      "rule": "12개 월말 재직자 수의 단순 평균 (일별 평균 · 기초 기말 평균 아님)",
+      "basis": "SQL 확인"
+    },
+    {
+      "case": "재입사자 · 복수 퇴사",
+      "rule": "employees 는 직원 1명 1행, 퇴사일 1개라 사번당 최대 1회. 재입사 시 새 사번을 받는지는 현재 데이터로 구분 불가",
+      "basis": "구분 불가"
+    },
+    {
+      "case": "12개월 미만 데이터",
+      "rule": "값을 내지 않는다 (2025-01 ~ 2025-05). 데이터 시작일 2024-07-01 이 SQL 에 고정되어 있다",
+      "basis": "SQL 확인"
+    }
+  ]
 }

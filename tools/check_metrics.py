@@ -75,10 +75,11 @@ def problems(m, by_id):
 
 
 def value_of(m, num, den):
+    """calc.js 의 evaluate 와 같은 규칙. 분자가 NULL 이면 0이 아니라 «데이터 없음»(None)."""
     scale = m.get("scale", 100 if den is not None else 1)
-    if den is not None:
-        return None if den == 0 else num / den * scale
-    return None if num is None else num * scale
+    if num is None or den == 0:
+        return None
+    return num / den * scale if den is not None else num * scale
 
 
 def hidden(m, num, den):

@@ -1,15 +1,15 @@
 {
   "id": "headcount_month_end",
   "name": "월 인원 (월말 재직자 수)",
-  "purpose": "월간 보고서에서, 그 달 말일에 회사에 재직 중인 직원이 몇 명인지 보고한다",
+  "purpose": "해당 월 말일 기준 재직 인원",
   "kind": "base",
   "unit": "명",
   "scale": 1,
   "decimals": 0,
   "elements": {
-    "numerator": "그 달 말일의 재직자 수 — 입사일(hire_date)이 말일 이전이고 퇴사일(leave_date)이 비었거나 말일보다 뒤인 직원 (데이터 사전의 «재직자» 정의)",
+    "numerator": "해당 월 말일 재직자 수 — 입사일(hire_date)이 말일 이전이고 퇴사일(leave_date)이 없거나 말일 이후인 직원 (데이터 사전의 재직자 정의)",
     "denominator": "없음 — 비율이 아니라 사람 수를 센다",
-    "period": "월 단위. 기준일은 그 달 말일",
+    "period": "월 단위. 기준일은 해당 월 말일",
     "filter": "없음",
     "exclusion": "없음 (정규직 · 계약직, 모든 직책을 센다)",
     "min_sample": {
@@ -19,27 +19,57 @@
   },
   "sql": "SELECT COUNT(*) AS numerator FROM employees WHERE hire_date <= DATE '{month_end}' AND (leave_date IS NULL OR leave_date > DATE '{month_end}')",
   "sources": [
-    "employees.emp_id",
     "employees.hire_date",
     "employees.leave_date"
   ],
   "rejected": [
     {
-      "name": "그 달 급여에 나온 사번 수로",
+      "name": "해당 월 급여에 나온 사번 수로",
       "sql": "SELECT COUNT(DISTINCT emp_id) AS numerator FROM payroll WHERE pay_month = '{month}'",
-      "reason": "그 달 중간에 퇴사한 직원까지 세어, 말일에 회사에 없는 사람이 인원에 들어간다"
+      "reason": "월중 퇴사자까지 포함되어 말일 기준 인원과 다르다",
+      "use": "해당 월 급여 지급 인원 파악"
     },
     {
       "name": "월초 재직자로",
       "sql": "SELECT COUNT(*) AS numerator FROM employees WHERE hire_date <= DATE '{month_start}' AND (leave_date IS NULL OR leave_date > DATE '{month_start}')",
-      "reason": "그 달에 입사한 직원이 빠져, 보고하는 시점의 인원보다 작게 나온다"
+      "reason": "해당 월 입사자가 제외되어 말일 기준 인원보다 작다",
+      "use": "월초 기준 인원 파악"
     },
     {
-      "name": "그 달 일별 재직자 수의 평균으로",
+      "name": "해당 월 일별 재직자 수의 평균으로",
       "sql": "SELECT AVG(n) AS numerator FROM (SELECT (SELECT COUNT(*) FROM employees WHERE hire_date <= d AND (leave_date IS NULL OR leave_date > d)) AS n FROM (SELECT UNNEST(generate_series(DATE '{month_start}', DATE '{month_end}', INTERVAL 1 DAY))::DATE AS d))",
-      "reason": "소수 인원이 나오고, 특정 날짜의 직원 명단과 맞춰 볼 수 없다"
+      "reason": "소수 인원이 나오며, 특정일 기준 명단과 대조할 수 없다",
+      "use": "월중 평균 인원 파악 (월중 인원 변동이 큰 경우)"
     }
   ],
-  "unanswerable": "그 달에 한 번이라도 일한 사람 수는 알 수 없다 (월중 퇴사자는 빠진다). 지난달의 부서별 인원도 알 수 없다 (부서는 지금 소속만 있다)",
-  "decision": null
+  "unanswerable": "해당 월에 한 번이라도 재직한 인원 (월중 퇴사자 제외). 과거 월의 부서별 인원 (부서는 현재 소속만 있음). 휴직자를 제외한 실근무 인원",
+  "decision": null,
+  "use": "월말 조직 규모 파악",
+  "handling": [
+    {
+      "case": "휴직자",
+      "rule": "현재 데이터로 구분 불가 (휴직 상태 컬럼 없음). 재직자로 포함된다",
+      "basis": "구분 불가"
+    },
+    {
+      "case": "말일 입사자",
+      "rule": "포함 (hire_date ≤ 말일). 2025년 말일 입사자 2명",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "말일 퇴사자",
+      "rule": "제외 (leave_date > 말일 조건, 데이터 사전 재직자 정의). 2025년 말일 퇴사자는 없다. 퇴사일이 «마지막 근무일»인지 «퇴직 효력일»인지는 데이터로 확인 불가",
+      "basis": "SQL · 확인 필요"
+    },
+    {
+      "case": "겸직자 중복 집계",
+      "rule": "중복 없음. employees 는 직원 1명 1행이고 사번 중복 0건. 겸직 정보는 없다",
+      "basis": "SQL · 데이터 확인"
+    },
+    {
+      "case": "과거 기준월의 재직 상태",
+      "rule": "반영됨. 입사일 · 퇴사일로 기준일마다 계산한다. 부서 · 직급 · 고용 형태는 현재 값만 있어 과거 시점 속성은 반영할 수 없다",
+      "basis": "SQL · 데이터 확인"
+    }
+  ]
 }

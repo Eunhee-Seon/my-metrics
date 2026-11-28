@@ -1,0 +1,45 @@
+{
+  "id": "labor_cost_per_employee",
+  "name": "직원 한 명당 월 인건비",
+  "purpose": "월간 보고서에서, 그 달 급여를 받은 직원 한 명에게 회사가 평균 얼마를 썼는지 보고한다",
+  "kind": "base",
+  "unit": "원",
+  "scale": 1,
+  "decimals": 0,
+  "elements": {
+    "numerator": "그 달 지급된 급여 금액 합계 (기본급여 · 수당급여 · 기타급여 전부, payroll.amount의 합)",
+    "denominator": "그 달 급여에 나온 직원 수 (payroll의 사번 수, count(distinct emp_id))",
+    "period": "월 단위. 기준은 지급월(payroll.pay_month)",
+    "filter": "없음",
+    "exclusion": "없음",
+    "min_sample": {
+      "value": 50,
+      "reason": "부서별로 나눌 때 몇 명 차이로 금액이 흔들리지 않게"
+    }
+  },
+  "sql": "SELECT SUM(amount) AS numerator, COUNT(DISTINCT emp_id) AS denominator FROM payroll WHERE pay_month = '{month}'",
+  "sources": [
+    "payroll.pay_month",
+    "payroll.emp_id",
+    "payroll.amount"
+  ],
+  "rejected": [
+    {
+      "name": "분모를 월말 재직자로",
+      "sql": "SELECT (SELECT SUM(amount) FROM payroll WHERE pay_month = '{month}') AS numerator, (SELECT COUNT(*) FROM employees WHERE hire_date <= DATE '{month_end}' AND (leave_date IS NULL OR leave_date > DATE '{month_end}')) AS denominator",
+      "reason": "그 달 중간에 퇴사한 직원의 급여는 분자에 들어가는데 분모에서는 빠져, 분자와 분모가 서로 다른 사람을 센다"
+    },
+    {
+      "name": "기간을 최근 12개월 월평균으로",
+      "sql": "SELECT SUM(amount) AS numerator, COUNT(DISTINCT pay_month || emp_id) AS denominator FROM payroll WHERE pay_month BETWEEN strftime(DATE '{month_start}' - INTERVAL 11 MONTH, '%Y-%m') AND '{month}'",
+      "reason": "상여 · 정기 인상처럼 그 달에 생긴 변화가 12개월 평균에 묻혀, 월간 보고서에서 그 달의 움직임이 보이지 않는다"
+    },
+    {
+      "name": "분자를 기본급여만으로",
+      "sql": "SELECT SUM(amount) FILTER (WHERE pay_item = '기본급여') AS numerator, COUNT(DISTINCT emp_id) AS denominator FROM payroll WHERE pay_month = '{month}'",
+      "reason": "수당 · 식대 · 상여처럼 회사가 실제로 쓴 돈이 빠져, 인건비가 실제보다 낮게 나온다"
+    }
+  ],
+  "unanswerable": "초과근로가 생긴 달 기준의 인건비는 알 수 없다 (시간외수당은 다음 달에 지급된다). 상여와 식대 각각의 금액도 알 수 없다 (둘 다 기타급여에 들어 있다)",
+  "decision": null
+}

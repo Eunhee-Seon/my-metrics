@@ -1,0 +1,285 @@
+{
+ "note": "한 줄이 무엇인지(grain)는 사람이 정한 것입니다. 조인하기 전에 반드시 봅니다. 출처: docs/데이터_사전.md",
+ "tables": {
+  "applicants": {
+   "grain": "공고 1건에 지원한 사람 1명",
+   "rows": 3312,
+   "columns": [
+    {
+     "name": "applicant_id",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "opening_id",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "apply_date",
+     "type": "DATE"
+    },
+    {
+     "name": "source",
+     "type": "VARCHAR",
+     "values": [
+      "사내추천",
+      "자사홈페이지",
+      "채용사이트",
+      "헤드헌팅"
+     ]
+    },
+    {
+     "name": "last_stage",
+     "type": "VARCHAR",
+     "values": [
+      "1차면접",
+      "2차면접",
+      "서류",
+      "입사",
+      "처우협의"
+     ]
+    },
+    {
+     "name": "hired_emp_id",
+     "type": "VARCHAR"
+    }
+   ]
+  },
+  "attendance": {
+   "grain": "직원 × 근무일 (주말·공휴일 없음)",
+   "rows": 207454,
+   "columns": [
+    {
+     "name": "emp_id",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "work_date",
+     "type": "DATE"
+    },
+    {
+     "name": "work_type",
+     "type": "VARCHAR",
+     "values": [
+      "근무",
+      "병가",
+      "연차"
+     ]
+    },
+    {
+     "name": "regular_hours",
+     "type": "DOUBLE",
+     "values": [
+      0.0,
+      8.0
+     ]
+    },
+    {
+     "name": "overtime_hours",
+     "type": "DOUBLE"
+    }
+   ]
+  },
+  "employees": {
+   "grain": "직원 1명 (퇴사자 포함)",
+   "rows": 688,
+   "columns": [
+    {
+     "name": "emp_id",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "dept",
+     "type": "VARCHAR",
+     "values": [
+      "개발",
+      "고객지원",
+      "구매",
+      "마케팅",
+      "생산",
+      "영업",
+      "인사",
+      "재무"
+     ]
+    },
+    {
+     "name": "job_family",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "grade",
+     "type": "VARCHAR",
+     "values": [
+      "과장",
+      "대리",
+      "부장",
+      "사원",
+      "차장"
+     ]
+    },
+    {
+     "name": "position",
+     "type": "VARCHAR",
+     "values": [
+      "본부장",
+      "팀원",
+      "팀장"
+     ]
+    },
+    {
+     "name": "employment_type",
+     "type": "VARCHAR",
+     "values": [
+      "계약직",
+      "정규직"
+     ]
+    },
+    {
+     "name": "hire_date",
+     "type": "DATE"
+    },
+    {
+     "name": "hire_source",
+     "type": "VARCHAR",
+     "values": [
+      "공채",
+      "사내추천",
+      "자사홈페이지",
+      "채용사이트",
+      "헤드헌팅"
+     ]
+    },
+    {
+     "name": "career_years_at_hire",
+     "type": "INTEGER"
+    },
+    {
+     "name": "leave_date",
+     "type": "DATE"
+    },
+    {
+     "name": "leave_reason",
+     "type": "VARCHAR",
+     "values": [
+      "개인 사정",
+      "계약만료",
+      "업무량·워라밸",
+      "처우·연봉",
+      "커리어 성장"
+     ]
+    }
+   ]
+  },
+  "job_openings": {
+   "grain": "채용 공고 1건",
+   "rows": 146,
+   "columns": [
+    {
+     "name": "opening_id",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "dept",
+     "type": "VARCHAR",
+     "values": [
+      "개발",
+      "고객지원",
+      "구매",
+      "마케팅",
+      "생산",
+      "영업",
+      "인사",
+      "재무"
+     ]
+    },
+    {
+     "name": "job_family",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "opening_type",
+     "type": "VARCHAR",
+     "values": [
+      "결원",
+      "증원"
+     ]
+    },
+    {
+     "name": "open_date",
+     "type": "DATE"
+    },
+    {
+     "name": "close_date",
+     "type": "DATE"
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR",
+     "values": [
+      "진행중",
+      "채용완료",
+      "취소"
+     ]
+    },
+    {
+     "name": "replaced_emp_id",
+     "type": "VARCHAR"
+    }
+   ]
+  },
+  "payroll": {
+   "grain": "직원 × 지급월 × 급여 항목 (한 달에 직원당 3행)",
+   "rows": 30633,
+   "columns": [
+    {
+     "name": "pay_month",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "emp_id",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "pay_item",
+     "type": "VARCHAR",
+     "values": [
+      "기본급여",
+      "기타급여",
+      "수당급여"
+     ]
+    },
+    {
+     "name": "amount",
+     "type": "BIGINT"
+    }
+   ]
+  },
+  "reviews": {
+   "grain": "직원 × 평가 연도",
+   "rows": 1085,
+   "columns": [
+    {
+     "name": "emp_id",
+     "type": "VARCHAR"
+    },
+    {
+     "name": "review_year",
+     "type": "INTEGER",
+     "values": [
+      2024,
+      2025
+     ]
+    },
+    {
+     "name": "rating",
+     "type": "VARCHAR",
+     "values": [
+      "A",
+      "B",
+      "C",
+      "S"
+     ]
+    }
+   ]
+  }
+ }
+}

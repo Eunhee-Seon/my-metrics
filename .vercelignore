@@ -1,0 +1,8 @@
+tools/
+.claude/
+.mcp.json
+smartjoin-out/
+csv/
+telco.db
+my_data.db
+my_data.db.building

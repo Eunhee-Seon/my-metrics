@@ -1,0 +1,45 @@
+{
+  "id": "headcount_month_end",
+  "name": "월 인원 (월말 재직자 수)",
+  "purpose": "월간 보고서에서, 그 달 말일에 회사에 재직 중인 직원이 몇 명인지 보고한다",
+  "kind": "base",
+  "unit": "명",
+  "scale": 1,
+  "decimals": 0,
+  "elements": {
+    "numerator": "그 달 말일의 재직자 수 — 입사일(hire_date)이 말일 이전이고 퇴사일(leave_date)이 비었거나 말일보다 뒤인 직원 (데이터 사전의 «재직자» 정의)",
+    "denominator": "없음 — 비율이 아니라 사람 수를 센다",
+    "period": "월 단위. 기준일은 그 달 말일",
+    "filter": "없음",
+    "exclusion": "없음 (정규직 · 계약직, 모든 직책을 센다)",
+    "min_sample": {
+      "value": null,
+      "reason": "비율이 아니라 사람 수라 표본이 작아 흔들릴 분모가 없다"
+    }
+  },
+  "sql": "SELECT COUNT(*) AS numerator FROM employees WHERE hire_date <= DATE '{month_end}' AND (leave_date IS NULL OR leave_date > DATE '{month_end}')",
+  "sources": [
+    "employees.emp_id",
+    "employees.hire_date",
+    "employees.leave_date"
+  ],
+  "rejected": [
+    {
+      "name": "그 달 급여에 나온 사번 수로",
+      "sql": "SELECT COUNT(DISTINCT emp_id) AS numerator FROM payroll WHERE pay_month = '{month}'",
+      "reason": "그 달 중간에 퇴사한 직원까지 세어, 말일에 회사에 없는 사람이 인원에 들어간다"
+    },
+    {
+      "name": "월초 재직자로",
+      "sql": "SELECT COUNT(*) AS numerator FROM employees WHERE hire_date <= DATE '{month_start}' AND (leave_date IS NULL OR leave_date > DATE '{month_start}')",
+      "reason": "그 달에 입사한 직원이 빠져, 보고하는 시점의 인원보다 작게 나온다"
+    },
+    {
+      "name": "그 달 일별 재직자 수의 평균으로",
+      "sql": "SELECT AVG(n) AS numerator FROM (SELECT (SELECT COUNT(*) FROM employees WHERE hire_date <= d AND (leave_date IS NULL OR leave_date > d)) AS n FROM (SELECT UNNEST(generate_series(DATE '{month_start}', DATE '{month_end}', INTERVAL 1 DAY))::DATE AS d))",
+      "reason": "소수 인원이 나오고, 특정 날짜의 직원 명단과 맞춰 볼 수 없다"
+    }
+  ],
+  "unanswerable": "그 달에 한 번이라도 일한 사람 수는 알 수 없다 (월중 퇴사자는 빠진다). 지난달의 부서별 인원도 알 수 없다 (부서는 지금 소속만 있다)",
+  "decision": null
+}

@@ -1,0 +1,4 @@
+{
+  "top": ["headcount_month_end", "labor_cost_per_employee"],
+  "trend": ["overtime_hours_per_employee", "turnover_rate_12m"]
+}

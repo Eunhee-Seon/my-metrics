@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인사 데이터 ERD</title>
+<style>
+  :root { --bg:#fff; --fg:#1d1d1f; --muted:#666; --line:#ddd; --card:#f7f7f8; --warn:#9a5b00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161618; --fg:#eee; --muted:#aaa; --line:#333; --card:#1f1f22; --warn:#e0a64a; } }
+  body { margin:0; padding:24px 16px; background:var(--bg); color:var(--fg); font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; line-height:1.6; }
+  main { max-width:960px; margin:0 auto; }
+  h1 { font-size:1.4rem; margin:0 0 4px; } h2 { font-size:1.1rem; margin-top:32px; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  .warn { color:var(--warn); }
+  .diagram { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; overflow-x:auto; }
+  .tablewrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:.92rem; }
+  th, td { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code { font-size:.88em; }
+</style>
+</head>
+<body>
+<main>
+<h1>인사 데이터 ERD</h1>
+<p class="muted"><code>data/</code> 의 테이블 여섯 개(2024-07 ~ 2025-12). 컬럼은 키와 지표 계산에 쓰는 것만 넣었다. 선은 이름이 같다고 긋지 않고, 데이터를 조회해 값이 실제로 이어지는 것만 그었다.</p>
+
+<div class="diagram">
+<pre class="mermaid">
+erDiagram
+  employees ||--o{ attendance : "emp_id"
+  employees ||--o{ payroll : "emp_id"
+  employees ||--o{ reviews : "emp_id"
+  job_openings ||--o{ applicants : "opening_id"
+  employees |o--o| applicants : "hired_emp_id (127건 중 121건 연결)"
+  employees |o--o| job_openings : "replaced_emp_id"
+
+  employees {
+    VARCHAR emp_id PK
+    VARCHAR dept
+    VARCHAR position
+    VARCHAR employment_type
+    DATE hire_date
+    DATE leave_date "재직 중이면 비어 있음"
+    VARCHAR leave_reason
+  }
+  attendance {
+    VARCHAR emp_id PK,FK
+    DATE work_date PK
+    VARCHAR work_type
+    DOUBLE overtime_hours
+  }
+  payroll {
+    VARCHAR pay_month PK "YYYY-MM"
+    VARCHAR emp_id PK,FK
+    VARCHAR pay_item PK
+    BIGINT amount
+  }
+  reviews {
+    VARCHAR emp_id PK,FK
+    INTEGER review_year PK
+    VARCHAR rating
+  }
+  job_openings {
+    VARCHAR opening_id PK
+    VARCHAR replaced_emp_id FK "결원 공고만"
+    VARCHAR dept
+    VARCHAR opening_type
+    VARCHAR status
+    DATE open_date
+    DATE close_date
+  }
+  applicants {
+    VARCHAR applicant_id PK
+    VARCHAR opening_id FK
+    VARCHAR hired_emp_id FK "입사자만"
+    DATE apply_date
+    VARCHAR source
+    VARCHAR last_stage
+  }
+</pre>
+</div>
+
+<h2>테이블마다 한 행이 뜻하는 것</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>테이블</th><th>한 행</th><th>행 수</th><th>키</th><th>알아 둘 것</th></tr>
+  <tr><td><code>employees</code></td><td>직원 1명 (퇴사자 포함)</td><td>688</td><td>emp_id</td><td>퇴사자 121명은 모두 2024-07 이후 퇴사. 그 전 퇴사자는 없다</td></tr>
+  <tr><td><code>attendance</code></td><td>직원 1명의 근무일(평일) 하루</td><td>207,454</td><td>emp_id + work_date</td><td>주말 · 공휴일 행은 없다. 연차 · 병가도 한 행(근무 시간 0)</td></tr>
+  <tr><td><code>payroll</code></td><td>직원 1명의 한 달 급여 중 <b>항목 1개</b></td><td>30,633</td><td>pay_month + emp_id + pay_item</td><td>직원 · 월마다 정확히 3행. 인원은 행이 아니라 <code>count(distinct emp_id)</code></td></tr>
+  <tr><td><code>reviews</code></td><td>직원 1명의 한 해 성과 평가</td><td>1,085</td><td>emp_id + review_year</td><td>9/30 이전 입사 + 12/31 재직자만 있다</td></tr>
+  <tr><td><code>job_openings</code></td><td>채용 공고 1건</td><td>146</td><td>opening_id</td><td>결원 120 · 증원 26. 진행중 10건은 close_date가 비어 있다</td></tr>
+  <tr><td><code>applicants</code></td><td>공고 1건에 대한 지원 1건</td><td>3,312</td><td>applicant_id</td><td>«입사» 127건만 hired_emp_id가 있다</td></tr>
+</table>
+</div>
+
+<h2>선마다 확인한 방법</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>선</th><th>관계</th><th>확인한 방법 (DuckDB 조회)</th></tr>
+  <tr><td>employees.emp_id — attendance.emp_id</td><td>1 : 0..N</td><td>근태 207,454행을 직원 테이블에 대조해 못 찾은 행 0. 직원 688명 모두 근태가 있다</td></tr>
+  <tr><td>employees.emp_id — payroll.emp_id</td><td>1 : 0..N</td><td>급여 30,633행을 직원 테이블에 대조해 못 찾은 행 0. 직원 688명 모두 급여가 있다</td></tr>
+  <tr><td>employees.emp_id — reviews.emp_id</td><td>1 : 0..N</td><td>평가 1,085행을 직원 테이블에 대조해 못 찾은 행 0. 평가받은 직원은 617명, 1명당 최대 2행</td></tr>
+  <tr><td>job_openings.opening_id — applicants.opening_id</td><td>1 : 0..N</td><td>지원 3,312행을 공고 테이블에 대조해 못 찾은 행 0. 지원자가 있는 공고는 146건 중 137건(취소 9건은 지원자 0)</td></tr>
+  <tr><td>employees.emp_id — applicants.hired_emp_id</td><td>0..1 : 0..1</td><td class="warn">값이 있는 127건 중 121건만 직원 테이블에서 찾았다. 6건(E10669 · E10679 · E10688 · E10692 · E10695 · E10701)은 2025-12 마감 공고의 입사자인데 직원 테이블에 없다. hired_emp_id 127개가 모두 달라서 직원 1명당 입사 지원은 최대 1건</td></tr>
+  <tr><td>employees.emp_id — job_openings.replaced_emp_id</td><td>0..1 : 0..1</td><td>값이 있는 120건(결원 공고 전부)을 직원 테이블에 대조해 못 찾은 건 0. replaced_emp_id 120개가 모두 달라서 직원 1명당 결원 공고는 최대 1건</td></tr>
+</table>
+</div>
+<p class="muted">긋지 않은 것: <code>job_openings.dept · job_family</code> 와 <code>employees.dept · job_family</code> 는 이름도 같고 값(부서 8개 · 직무 14개)도 모두 겹치지만 분류값이지 키가 아니다. 이걸로 조인하면 공고 1건이 그 부서 직원 전원과 붙는다. 근태 · 급여 · 평가 사이에도 직접 잇는 선은 없다. 셋은 employees.emp_id 를 거쳐서만 이어진다.</p>
+</main>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "default" });
+</script>
+</body>
+</html>
